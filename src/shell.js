@@ -15,6 +15,7 @@ import {
   totalTheta,
   verticalOffset,
 } from "./growth.js";
+import { PALETTE } from "./palette.js";
 
 const TWO_PI = Math.PI * 2;
 
@@ -80,7 +81,7 @@ export function createShell(params = RAUP_DEFAULTS, pigmentColors = null) {
   const uvs = new Float32Array(vertexCount * 2);
   const indices = new Uint32Array(sections * aperturePoints * 6);
 
-  const baseColor = new THREE.Color("#d7a96f");
+  const baseColor = new THREE.Color(PALETTE.concrete);
   const hasPigment = pigmentColors && pigmentColors.length >= vertexCount * 3;
 
   for (let section = 0; section <= sections; section += 1) {
@@ -196,9 +197,9 @@ export function createSpiralLine(params = RAUP_DEFAULTS, transform) {
 
   const geometry = new THREE.BufferGeometry().setFromPoints(points);
   const material = new THREE.LineBasicMaterial({
-    color: 0xf2bd80,
+    color: new THREE.Color(PALETTE.chalk),
     transparent: true,
-    opacity: 0.72,
+    opacity: 0.55,
   });
   const line = new THREE.Line(geometry, material);
   line.geometry.setDrawRange(0, 0);
@@ -213,12 +214,12 @@ export function createApertureRing(params = RAUP_DEFAULTS) {
     profile.map((point) => new THREE.Vector3(point.x, point.y, 0)),
   );
 
-  const warm = new THREE.Color("#ffd5a5");
+  const highlight = new THREE.Color(PALETTE.chalk);
   const colors = new Float32Array(profile.length * 3);
   for (let index = 0; index < profile.length; index += 1) {
-    colors[index * 3] = warm.r;
-    colors[index * 3 + 1] = warm.g;
-    colors[index * 3 + 2] = warm.b;
+    colors[index * 3] = highlight.r;
+    colors[index * 3 + 1] = highlight.g;
+    colors[index * 3 + 2] = highlight.b;
   }
   geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
 
@@ -262,7 +263,7 @@ export function createApertureCap(params = RAUP_DEFAULTS) {
   geometry.computeBoundingSphere();
 
   const material = new THREE.MeshStandardMaterial({
-    color: "#180d09",
+    color: PALETTE.carbon,
     roughness: 0.97,
     metalness: 0,
     side: THREE.DoubleSide,

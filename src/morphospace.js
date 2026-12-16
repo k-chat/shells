@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { createShell } from "./shell.js";
 import { PRESETS, PRESET_ORDER } from "./story.js";
+import { PALETTE } from "./palette.js";
 
 const CUBE_SIZE = 3.5;
 const W_LOG_MAX = 6;
@@ -54,7 +55,7 @@ export function morphospaceCoordinates(params, size = CUBE_SIZE) {
   );
 }
 
-function makeTextSprite(text, { color = "#e5484d", size = 0.72 } = {}) {
+function makeTextSprite(text, { color = PALETTE.chalk, size = 0.72 } = {}) {
   const canvas = document.createElement("canvas");
   const scale = 2;
   canvas.width = 320 * scale;
@@ -63,7 +64,7 @@ function makeTextSprite(text, { color = "#e5484d", size = 0.72 } = {}) {
   context.scale(scale, scale);
   context.clearRect(0, 0, 320, 96);
   context.fillStyle = color;
-  context.font = "400 44px 'Space Mono', monospace";
+  context.font = "500 44px Inter, Helvetica, Arial, sans-serif";
   context.textAlign = "center";
   context.textBaseline = "middle";
   context.fillText(text, 160, 48);
@@ -86,9 +87,9 @@ function makeTextSprite(text, { color = "#e5484d", size = 0.72 } = {}) {
 function addAxisLabels(group) {
   const half = CUBE_SIZE / 2;
   const labels = [
-    { text: "W / WIDENING", position: [half + 0.62, -half - 0.16, 0], color: "#e5484d" },
-    { text: "T / DROP", position: [-half - 0.56, half + 0.16, 0], color: "#ffffff" },
-    { text: "D / DISTANCE", position: [0, -half - 0.2, half + 0.64], color: "#e5484d" },
+    { text: "W / WIDENING", position: [half + 0.62, -half - 0.16, 0], color: PALETTE.chalk },
+    { text: "T / DROP", position: [-half - 0.56, half + 0.16, 0], color: PALETTE.chalk },
+    { text: "D / DISTANCE", position: [0, -half - 0.2, half + 0.64], color: PALETTE.chalk },
   ];
 
   for (const label of labels) {
@@ -103,15 +104,15 @@ function addCubeFrame(group) {
   const edges = new THREE.EdgesGeometry(geometry);
   geometry.dispose();
   const material = new THREE.LineBasicMaterial({
-    color: 0xe5484d,
+    color: new THREE.Color(PALETTE.chalk),
     transparent: true,
-    opacity: 0.72,
+    opacity: 0.6,
   });
   group.add(new THREE.LineSegments(edges, material));
 
   const half = CUBE_SIZE / 2;
   const tickMaterial = new THREE.LineBasicMaterial({
-    color: 0xa1121b,
+    color: new THREE.Color(PALETTE.steel),
     transparent: true,
     opacity: 0.2,
   });
@@ -214,7 +215,7 @@ function createShellField() {
   geometry.computeBoundingSphere();
 
   const material = new THREE.MeshStandardMaterial({
-    color: "#f3e8d2",
+    color: PALETTE.steel,
     vertexColors: true,
     roughness: 0.74,
     metalness: 0,
@@ -263,7 +264,7 @@ function createSparseField() {
   const group = new THREE.Group();
   const sphereGeometry = new THREE.SphereGeometry(0.045, 12, 8);
   const sphereMaterial = new THREE.MeshStandardMaterial({
-    color: "#d8d1c4",
+    color: PALETTE.concrete,
     roughness: 0.74,
     metalness: 0,
     transparent: true,
@@ -287,7 +288,7 @@ function createSparseField() {
   group.add(spheres);
 
   const presetMaterial = new THREE.MeshStandardMaterial({
-    color: "#f3e8d2",
+    color: PALETTE.steel,
     vertexColors: true,
     roughness: 0.74,
     metalness: 0,

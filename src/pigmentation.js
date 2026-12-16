@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { PALETTE } from "./palette.js";
 
 /**
  * Tuned activator-substrate parameters.
@@ -28,14 +29,16 @@ export const PIGMENT_DEFAULTS = Object.freeze({
   seed: 20261114,
 });
 
-const PALETTE = [
-  { stop: 0, color: new THREE.Color("#f4e4c0") },
-  { stop: 0.38, color: new THREE.Color("#d7a96f") },
-  { stop: 0.68, color: new THREE.Color("#9a5b2f") },
-  { stop: 1, color: new THREE.Color("#2b1710") },
+// The reaction–diffusion bands read as strata in poured concrete: chalk at
+// the crest, graphite in the trough, carbon in the deepest growth lines.
+const PIGMENT_STOPS = [
+  { stop: 0, color: new THREE.Color(PALETTE.chalk) },
+  { stop: 0.38, color: new THREE.Color(PALETTE.concrete) },
+  { stop: 0.68, color: new THREE.Color(PALETTE.graphite) },
+  { stop: 1, color: new THREE.Color(PALETTE.carbon) },
 ];
 
-const PALETTE_STOPS = PALETTE.map(({ stop, color }) => ({
+const PALETTE_STOPS = PIGMENT_STOPS.map(({ stop, color }) => ({
   stop,
   r: color.r,
   g: color.g,

@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { PALETTE } from "./palette.js";
 
 const TWO_PI = Math.PI * 2;
 
@@ -114,8 +115,9 @@ export function createRoughnessMap(size = 256) {
 }
 
 /**
- * A soft warm/cool studio environment, pre-filtered for PBR reflections. It
- * gives the shell a gentle nacre-like sheen; the scene background stays black.
+ * A hard-edged concrete studio, pre-filtered for PBR reflections. Grey walls
+ * and one chalk-white overhead strip keep the shell in the brutalist register
+ * without adding another hue.
  */
 export function createEnvironment(renderer) {
   const canvas = document.createElement("canvas");
@@ -124,15 +126,15 @@ export function createEnvironment(renderer) {
   const context = canvas.getContext("2d");
 
   const gradient = context.createLinearGradient(0, 0, 0, canvas.height);
-  gradient.addColorStop(0, "#4a3623");
-  gradient.addColorStop(0.45, "#15120d");
-  gradient.addColorStop(1, "#050506");
+  gradient.addColorStop(0, PALETTE.graphite);
+  gradient.addColorStop(0.45, PALETTE.carbon);
+  gradient.addColorStop(1, PALETTE.void);
   context.fillStyle = gradient;
   context.fillRect(0, 0, canvas.width, canvas.height);
 
   const glow = context.createRadialGradient(150, 70, 0, 150, 70, 190);
-  glow.addColorStop(0, "rgba(255, 214, 158, 0.85)");
-  glow.addColorStop(1, "rgba(255, 214, 158, 0)");
+  glow.addColorStop(0, "rgba(235, 233, 226, 0.8)");
+  glow.addColorStop(1, "rgba(235, 233, 226, 0)");
   context.fillStyle = glow;
   context.fillRect(0, 0, canvas.width, canvas.height);
 

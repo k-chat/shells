@@ -17,7 +17,10 @@ import {
 import { generatePigmentMap } from "./pigmentation.js";
 import { createMorphospace } from "./morphospace.js";
 import { createEnvironment, createShellTextures } from "./textures.js";
+import { PALETTE } from "./palette.js";
 import "./style.css";
+import "./chrome.js";
+import TextAnimation from "./text-animation.js";
 
 const canvas = document.querySelector("#world");
 const errorBanner = document.querySelector("#webgl-error");
@@ -38,9 +41,17 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.22;
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color("#000000");
-scene.fog = new THREE.FogExp2("#000000", 0.03);
+scene.background = new THREE.Color(PALETTE.void);
+scene.fog = new THREE.FogExp2(PALETTE.void, 0.03);
 scene.environment = createEnvironment(renderer);
+
+// A faint surveyor's grid under the specimen: the 3D equivalent of the
+// hairline rules in the page layout.
+const groundGrid = new THREE.GridHelper(40, 40, PALETTE.graphite, PALETTE.carbon);
+groundGrid.position.y = -2.4;
+groundGrid.material.transparent = true;
+groundGrid.material.opacity = 0.32;
+scene.add(groundGrid);
 
 const camera = new THREE.PerspectiveCamera(38, window.innerWidth / window.innerHeight, 0.1, 100);
 
@@ -169,20 +180,19 @@ function updateCamera(delta) {
 
 initCamera(CAMERA_STATES[0]);
 
-const ambient = new THREE.HemisphereLight("#f4e3cc", "#0c0f10", 1.7);
+const ambient = new THREE.HemisphereLight(PALETTE.chalk, PALETTE.carbon, 1.6);
 scene.add(ambient);
-const keyLight = new THREE.DirectionalLight("#ffe1b5", 3.2);
+const keyLight = new THREE.DirectionalLight(PALETTE.chalk, 3.0);
 keyLight.position.set(4, 7, 5);
 scene.add(keyLight);
-const coolLight = new THREE.DirectionalLight("#8fb3c4", 1.25);
+const coolLight = new THREE.DirectionalLight(PALETTE.steel, 1.1);
 coolLight.position.set(-5, 1, -4);
 scene.add(coolLight);
-const rimLight = new THREE.PointLight("#a1121b", 26, 14);
+const rimLight = new THREE.PointLight(PALETTE.chalk, 16, 14);
 rimLight.position.set(0.8, 3, -2.5);
 scene.add(rimLight);
-// Neutral cool fill from below-left: keeps the shell from going flat without
-// tinting it violet.
-const bounceFill = new THREE.PointLight("#8fa6b8", 12, 12);
+// A graphite fill from below-left keeps the concrete body from going flat.
+const bounceFill = new THREE.PointLight(PALETTE.concrete, 11, 12);
 bounceFill.position.set(-2.4, -1.2, 1.8);
 scene.add(bounceFill);
 
@@ -219,12 +229,12 @@ let shellData = createShell(liveParams, pigmentMap.colors);
 const shellTextures = createShellTextures();
 const shellMaterial = new THREE.MeshStandardMaterial({
   vertexColors: true,
-  roughness: 0.68,
-  metalness: 0.06,
+  roughness: 0.86,
+  metalness: 0,
   normalMap: shellTextures.normalMap,
   normalScale: new THREE.Vector2(0.75, 0.75),
   roughnessMap: shellTextures.roughnessMap,
-  envMapIntensity: 0.5,
+  envMapIntensity: 0.35,
   side: THREE.DoubleSide,
 });
 const shellMesh = new THREE.Mesh(shellData.geometry, shellMaterial);
@@ -254,7 +264,7 @@ const dustGeometry = new THREE.BufferGeometry();
 dustGeometry.setAttribute("position", new THREE.BufferAttribute(dustPositions, 3));
 const dust = new THREE.Points(
   dustGeometry,
-  new THREE.PointsMaterial({ color: "#e5484d", size: 0.022, transparent: true, opacity: 0.4 }),
+  new THREE.PointsMaterial({ color: PALETTE.chalk, size: 0.022, transparent: true, opacity: 0.3 }),
 );
 scene.add(dust);
 
@@ -262,98 +272,48 @@ const chaptersOnPage = [...document.querySelectorAll(".chapter")];
 const navLinks = [...document.querySelectorAll("#chapter-nav a")];
 const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
-/** Split a heading into word spans so the words can rise in sequence. */
-function splitHeadingWords(heading) {
-  const walker = document.createTreeWalker(heading, NodeFilter.SHOW_TEXT);
-  const textNodes = [];
-  while (walker.nextNode()) textNodes.push(walker.currentNode);
+const textAnimation = new TextAnimation();
 
-  let wordIndex = 0;
-  textNodes.forEach((textNode) => {
-    const fragment = document.createDocumentFragment();
-    textNode.textContent.split(/(\s+)/u).forEach((part) => {
-      if (!part || /^\s+$/u.test(part)) {
-        fragment.append(part);
-        return;
-      }
-
-      const word = document.createElement("span");
-      word.className = "heading-word";
-      word.style.setProperty("--word-index", wordIndex++);
-      word.textContent = part;
-      fragment.append(word);
+function initTextAnimation() {
+  if (prefersReducedMotion.matches) {
+    // Keep content visible when motion is reduced.
+    document.querySelectorAll("[data-text-animation]").forEach((el) => {
+      el.style.opacity = "1";
+      el.style.visibility = "visible";
     });
-    textNode.replaceWith(fragment);
-  });
-}
-
-/**
- * Every content block is revealed by the same observer, so the copy arrives
- * element by element as it actually enters the viewport. Headings keep their
- * word-by-word treatment, but are triggered by the same scroll position.
- */
-const revealTargets = [];
-
-function prepareReveal(element, index, { heading = false } = {}) {
-  element.classList.add(heading ? "heading-reveal" : "chapter-reveal");
-  element.style.setProperty("--reveal-index", index);
-  revealTargets.push(element);
-}
-
-chaptersOnPage.forEach((chapter) => {
-  const copy = chapter.querySelector(".chapter-copy");
-  if (!copy) return;
-
-  let revealIndex = 0;
-  [...copy.children].forEach((element) => {
-    if (element.matches("h1, h2")) {
-      splitHeadingWords(element);
-      prepareReveal(element, revealIndex++, { heading: true });
-      return;
-    }
-
-    prepareReveal(element, revealIndex++);
-
-    // The bench panel holds its own controls: stagger them inside the panel
-    // rather than letting the whole block arrive as one opaque rectangle.
-    if (element.matches(".explore-panel")) {
-      [...element.children].forEach((child, childIndex) => {
-        prepareReveal(child, childIndex);
-      });
-    }
-  });
-});
-
-const storyFooter = document.querySelector(".story-footer");
-if (storyFooter) {
-  const footerBlocks = storyFooter.querySelectorAll(
-    ".footer-head, .footer-copy > *, .footer-side, .footer-baseline > *",
-  );
-  footerBlocks.forEach((element, index) => {
-    prepareReveal(element, index);
-  });
-}
-
-const revealObserver = new IntersectionObserver(
-  (entries) => {
-    entries.forEach((entry) => {
-      if (!entry.isIntersecting) return;
-      entry.target.classList.add("is-revealed");
-      revealObserver.unobserve(entry.target);
-    });
-  },
-  { threshold: 0.05, rootMargin: "0px 0px -8% 0px" },
-);
-
-revealTargets.forEach((target) => {
-  // If the page is restored part-way down, content above the fold has already
-  // been passed; show it without waiting for an intersection that cannot come.
-  if (target.getBoundingClientRect().bottom <= 0) {
-    target.classList.add("is-revealed");
     return;
   }
-  revealObserver.observe(target);
+
+  textAnimation.init();
+  textAnimation.animateIn();
+}
+
+if (document.fonts && document.fonts.ready) {
+  document.fonts.ready.then(() => {
+    // Two frames ensure layout is settled before SplitText measures lines.
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        initTextAnimation();
+      });
+    });
+  });
+} else {
+  window.addEventListener("load", initTextAnimation);
+}
+
+prefersReducedMotion.addEventListener("change", () => {
+  if (prefersReducedMotion.matches) {
+    textAnimation.destroy();
+    document.querySelectorAll("[data-text-animation]").forEach((el) => {
+      el.style.opacity = "1";
+      el.style.visibility = "visible";
+      el.style.transform = "none";
+    });
+  } else {
+    initTextAnimation();
+  }
 });
+
 const sceneIndex = document.querySelector("#scene-index");
 const sceneTitle = document.querySelector("#scene-title");
 const railProgress = document.querySelector("#rail-progress");
@@ -501,11 +461,11 @@ function updateApertureColors(progress) {
   for (let point = 0; point < pointCount; point += 1) {
     const source = (row + (point % shared)) * 3;
     const offset = point * 3;
-    // Lift the baked colour toward a warm highlight so the ring reads as the
-    // illuminated growing edge rather than a flat copy of the shell.
-    colors[offset] = Math.min(1, pigmentMap.colors[source] * 0.72 + 0.34);
-    colors[offset + 1] = Math.min(1, pigmentMap.colors[source + 1] * 0.72 + 0.26);
-    colors[offset + 2] = Math.min(1, pigmentMap.colors[source + 2] * 0.72 + 0.16);
+    // Lift the baked grey toward chalk so the ring reads as the illuminated
+    // growing edge rather than a flat copy of the shell.
+    colors[offset] = Math.min(1, pigmentMap.colors[source] * 0.72 + 0.28);
+    colors[offset + 1] = Math.min(1, pigmentMap.colors[source + 1] * 0.72 + 0.28);
+    colors[offset + 2] = Math.min(1, pigmentMap.colors[source + 2] * 0.72 + 0.28);
   }
 
   attribute.needsUpdate = true;
