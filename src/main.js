@@ -83,6 +83,7 @@ const CAMERA_STATES = [
 const CAMERA_DAMPING = 2.7;
 const CAMERA_MIN_DISTANCE = 3.2;
 const CAMERA_MAX_PITCH = THREE.MathUtils.degToRad(76);
+const CAMERA_SETTLE_EPSILON = 1e-4;
 const CAMERA_UP = new THREE.Vector3(0, 1, 0);
 const cameraScratch = new THREE.Vector3();
 const cameraOffset = new THREE.Vector3();
@@ -144,7 +145,7 @@ function applyCameraRig() {
   camera.up.copy(CAMERA_UP);
   camera.lookAt(cameraRig.target);
 
-  if (camera.fov !== cameraRig.fov) {
+  if (Math.abs(camera.fov - cameraRig.fov) > 1e-4) {
     camera.fov = cameraRig.fov;
     camera.updateProjectionMatrix();
   }
@@ -163,6 +164,27 @@ function initCamera(view) {
 function updateCamera(delta) {
   if (delta <= 0) return;
 
+  const yawDelta = wrapAngle(cameraRigGoal.yaw - cameraRig.yaw);
+  const settled =
+    cameraRig.target.distanceToSquared(cameraRigGoal.target) <
+      CAMERA_SETTLE_EPSILON * CAMERA_SETTLE_EPSILON &&
+    Math.abs(cameraRigGoal.radius - cameraRig.radius) < CAMERA_SETTLE_EPSILON &&
+    Math.abs(cameraRigGoal.pitch - cameraRig.pitch) < CAMERA_SETTLE_EPSILON &&
+    Math.abs(yawDelta) < CAMERA_SETTLE_EPSILON &&
+    Math.abs(cameraRigGoal.fov - cameraRig.fov) < CAMERA_SETTLE_EPSILON;
+
+  if (settled) {
+    // Exponential damping only approaches its goal. Snap once we are close so
+    // the camera does not keep drifting on sub-pixel noise forever.
+    cameraRig.target.copy(cameraRigGoal.target);
+    cameraRig.radius = cameraRigGoal.radius;
+    cameraRig.pitch = cameraRigGoal.pitch;
+    cameraRig.yaw = cameraRigGoal.yaw;
+    cameraRig.fov = cameraRigGoal.fov;
+    applyCameraRig();
+    return;
+  }
+
   // Frame-rate independent exponential damping. The delta cap keeps a stalled
   // tab from teleporting the camera when it wakes up.
   const amount = 1 - Math.exp(-Math.min(delta, 0.1) * CAMERA_DAMPING);
@@ -170,9 +192,7 @@ function updateCamera(delta) {
   cameraRig.target.lerp(cameraRigGoal.target, amount);
   cameraRig.radius += (cameraRigGoal.radius - cameraRig.radius) * amount;
   cameraRig.pitch += (cameraRigGoal.pitch - cameraRig.pitch) * amount;
-  cameraRig.yaw = wrapAngle(
-    cameraRig.yaw + wrapAngle(cameraRigGoal.yaw - cameraRig.yaw) * amount,
-  );
+  cameraRig.yaw = wrapAngle(cameraRig.yaw + yawDelta * amount);
   cameraRig.fov += (cameraRigGoal.fov - cameraRig.fov) * amount;
 
   applyCameraRig();
@@ -683,9 +703,13 @@ function setActiveChapter(index) {
  * intersection *ratios of changed entries only* (the previous approach) could
  * flip between two neighbouring chapters at a boundary, which dragged the
  * camera goal back and forth and read as a jitter while scrolling.
+ *
+ * A small hysteresis keeps the current chapter until another one is clearly
+ * closer, so hovering around a boundary cannot toggle the camera goal.
  */
 function chapterNearestCenter() {
   const center = window.innerHeight / 2;
+  const distances = new Array(chaptersOnPage.length).fill(Infinity);
   let bestIndex = activeChapter;
   let bestDistance = Infinity;
 
@@ -694,11 +718,18 @@ function chapterNearestCenter() {
     if (rect.bottom <= 0 || rect.top >= window.innerHeight) return;
 
     const distance = Math.abs(rect.top + rect.height / 2 - center);
+    distances[index] = distance;
     if (distance < bestDistance) {
       bestDistance = distance;
       bestIndex = index;
     }
   });
+
+  const currentDistance = distances[activeChapter];
+  const hysteresis = window.innerHeight * 0.08;
+  if (currentDistance !== Infinity && bestDistance > currentDistance - hysteresis) {
+    return activeChapter;
+  }
 
   return bestIndex;
 }
@@ -711,7 +742,12 @@ const observer = new IntersectionObserver(() => {
   chapterPickPending = true;
   requestAnimationFrame(() => {
     chapterPickPending = false;
-    setActiveChapter(chapterNearestCenter());
+    const next = chapterNearestCenter();
+
+    // The observer fires for every scroll tick. Re-running the scene/DOM
+    // refresh when the nearest chapter is unchanged rebuilds the aperture
+    // buffers and causes frame-time spikes that read as camera stutter.
+    if (next !== activeChapter) setActiveChapter(next);
   });
 }, { threshold: 0, rootMargin: "-20% 0px -20% 0px" });
 
@@ -833,7 +869,7 @@ canvas.addEventListener("pointercancel", () => { isDragging = false; });
 let previousTime = 0;
 function animate(time) {
   requestAnimationFrame(animate);
-  const delta = Math.min((time - previousTime) / 1000, 0.05);
+  const delta = Math.min((time - previousTime) / 1000, 0.1);
   previousTime = time;
   elapsed += delta;
 
